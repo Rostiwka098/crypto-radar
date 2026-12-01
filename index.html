@@ -3,360 +3,839 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CryptoRadar — График + Фон</title>
+  <title>CryptoRadar — AI-брифинг</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg: var(--tg-theme-bg-color, #0f1216);
-      --card: var(--tg-theme-secondary-bg-color, #181d24);
-      --text: var(--tg-theme-text-color, #f1f5f9);
-      --hint: var(--tg-theme-hint-color, #8b98a9);
-      --accent: var(--tg-theme-button-color, #3b82f6);
-      --accent-text: var(--tg-theme-button-text-color, #ffffff);
-      --border: rgba(148, 163, 184, 0.14);
-      --green: #10b981;
-      --red: #ef4444;
-      --amber: #f59e0b;
+      --bg: #0b0f17;
+      --card: #121826;
+      --card-2: #182032;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #eef2ff;
+      --muted: #8b9bb4;
+      --accent: #3b82f6;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 14px 14px 86px; font-size: 14px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .title { font-size: 18px; font-weight: 700; }
-    .live-pill { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: rgba(16, 185, 129, 0.15); color: var(--green); font-weight: 600; }
-
-    .coins { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; }
-    .coin-btn {
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      padding: 7px 12px; border-radius: 10px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+      padding-bottom: 84px;
+      line-height: 1.4;
     }
-    .coin-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
-    .controls { display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 8px; margin-bottom: 12px; }
-    input, select, textarea {
-      width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
-      border-radius: 10px; padding: 9px 11px; font-size: 14px; outline: none;
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
     }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(34, 197, 94, 0.14);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .tickers {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .ticker-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 4px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .ticker-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .controls-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .symbol-input, .tf-select {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .symbol-input {
+      text-transform: uppercase;
+      font-weight: 600;
+      min-width: 0;
+    }
+
     .refresh-btn {
-      background: var(--accent); color: var(--accent-text); border: none; border-radius: 10px;
-      padding: 0 14px; font-weight: 600; cursor: pointer;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      width: 42px;
+      font-size: 16px;
+      cursor: pointer;
     }
 
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px; margin-bottom: 11px; }
-    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .card-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--hint); font-weight: 700; }
-
-    .price-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-    .price-main { font-size: 24px; font-weight: 800; }
-    .price-chg { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
-    .up { color: var(--green); background: rgba(16,185,129,0.14); }
-    .down { color: var(--red); background: rgba(239,68,68,0.14); }
-
-    canvas { width: 100%; height: 110px; display: block; margin: 6px 0; }
-
-    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .metric-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px; }
-    .metric-lbl { font-size: 11px; color: var(--hint); margin-bottom: 3px; }
-    .metric-val { font-size: 14px; font-weight: 700; }
-
-    .news-item { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.4; }
-    .news-item:last-child { border-bottom: none; padding-bottom: 0; }
-    .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; margin-right: 6px; text-transform: uppercase; }
-    .tag-bull { background: rgba(16,185,129,0.18); color: var(--green); }
-    .tag-bear { background: rgba(239,68,68,0.18); color: var(--red); }
-    .tag-neut { background: rgba(245,158,11,0.18); color: var(--amber); }
-
-    .verdict-box { background: var(--bg); border-left: 3px solid var(--accent); padding: 10px 12px; border-radius: 8px; font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
-
-    .bottom-bar {
-      position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
-      border-top: 1px solid var(--border); padding: 10px 14px;
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
     }
-    .btn-primary {
-      width: 100%; background: var(--accent); color: var(--accent-text); border: none;
-      padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
     }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .price-main {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+    }
+
+    .pos { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .neg { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .neu { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+
+    canvas {
+      width: 100%;
+      height: 130px;
+      display: block;
+      background: rgba(11, 15, 23, 0.65);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .metric-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .metric-box.near-alert {
+      border-color: rgba(245, 158, 11, 0.65);
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.25);
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .metric-val {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .metric-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mtf-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .factor-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .factor-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-bottom: 5px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #60a5fa;
+    }
+
+    .trigger-input {
+      width: 100%;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .summary-text {
+      font-size: 13px;
+      color: #cbd5e1;
+      white-space: pre-line;
+    }
+
+    .footer-cta {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 14px;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+    }
+
+    .copy-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .copy-btn:active { transform: scale(0.99); }
   </style>
 </head>
 <body>
-
-  <div class="header">
-    <div class="title">CryptoRadar <span style="font-weight:400; color:var(--hint); font-size:13px;">AI-брифинг</span></div>
-    <div id="statusPill" class="live-pill">LIVE • BINANCE</div>
+  <div class="top-bar">
+    <div class="brand">
+      <h1>CryptoRadar</h1>
+      <span>AI-брифинг</span>
+    </div>
+    <div class="live-pill" id="liveBadge">
+      <span class="live-dot"></span>
+      <span id="liveStatusText">LIVE • BINANCE</span>
+    </div>
   </div>
 
-  <div class="coins" id="quickCoins">
-    <button class="coin-btn active" onclick="selectCoin('BTCUSDT', this)">BTC</button>
-    <button class="coin-btn" onclick="selectCoin('SOLUSDT', this)">SOL</button>
-    <button class="coin-btn" onclick="selectCoin('XRPUSDT', this)">XRP</button>
-    <button class="coin-btn" onclick="selectCoin('NEARUSDT', this)">NEAR</button>
-    <button class="coin-btn" onclick="selectCoin('LINKUSDT', this)">LINK</button>
-    <button class="coin-btn" onclick="selectCoin('ETHUSDT', this)">ETH</button>
+  <div class="tickers" id="quickTickers">
+    <button class="ticker-btn active" data-symbol="BTCUSDT">BTC</button>
+    <button class="ticker-btn" data-symbol="SOLUSDT">SOL</button>
+    <button class="ticker-btn" data-symbol="XRPUSDT">XRP</button>
+    <button class="ticker-btn" data-symbol="NEARUSDT">NEAR</button>
+    <button class="ticker-btn" data-symbol="LINKUSDT">LINK</button>
+    <button class="ticker-btn" data-symbol="ETHUSDT">ETH</button>
   </div>
 
-  <div class="controls">
-    <input type="text" id="symbolInput" value="BTCUSDT" placeholder="Тикер (напр. SUIUSDT)" />
-    <select id="tfSelect" onchange="loadMarket()">
-      <option value="15m">15 минут (Скальп)</option>
+  <div class="controls-row">
+    <input id="symbolInput" class="symbol-input" type="text" value="BTCUSDT" placeholder="Например: DOGEUSDT" />
+    <select id="tfSelect" class="tf-select">
+      <option value="1s">1 сек (WS)</option>
+      <option value="5s">5 сек (WS)</option>
+      <option value="1m">1 минута</option>
+      <option value="5m">5 минут</option>
+      <option value="15m">15 минут</option>
       <option value="1h" selected>1 час (Интрадей)</option>
       <option value="4h">4 часа (Свинг)</option>
-      <option value="1d">1 день (Тренд)</option>
+      <option value="1d">1 день</option>
     </select>
-    <button class="refresh-btn" onclick="loadMarket()">↻</button>
+    <button id="refreshBtn" class="refresh-btn" title="Обновить">↻</button>
   </div>
 
-  <!-- БЛОК 1: ТЕХНИЧЕСКИЙ АНАЛИЗ ГРАФИКА -->
   <div class="card">
     <div class="card-head">
-      <div class="card-title">1. Техническая картина графика</div>
-      <div id="pairLabel" style="font-size:12px; color:var(--hint); font-weight:600;">BTC/USDT • 1H</div>
+      <span>1. Техническая картина графика</span>
+      <span id="pairTfLabel">BTC/USDT • 1H</span>
     </div>
 
     <div class="price-row">
-      <div class="price-main" id="priceVal">Загрузка...</div>
-      <div class="price-chg up" id="chgVal">0.00%</div>
+      <div class="price-main" id="priceVal">$0.00</div>
+      <div class="badge neu" id="change24hVal">0.00% (24ч)</div>
     </div>
 
-    <canvas id="chartCanvas" width="360" height="110"></canvas>
+    <canvas id="chartCanvas" width="600" height="150"></canvas>
 
-    <div class="metrics">
+    <div class="metrics-grid">
       <div class="metric-box">
-        <div class="metric-lbl">Тренд (EMA 9 / 21)</div>
+        <div class="metric-label">Тренд (EMA 9 / 21)</div>
         <div class="metric-val" id="trendVal">—</div>
+        <div class="metric-sub" id="trendSub">Расчёт...</div>
       </div>
+
       <div class="metric-box">
-        <div class="metric-lbl">Индекс RSI (14)</div>
+        <div class="metric-label">Индекс RSI (14)</div>
         <div class="metric-val" id="rsiVal">—</div>
+        <div class="metric-sub" id="rsiSub">—</div>
       </div>
-      <div class="metric-box">
-        <div class="metric-lbl">Ближайшая поддержка</div>
-        <div class="metric-val" id="supVal" style="color:var(--green)">—</div>
+
+      <div class="metric-box" id="supBox">
+        <div class="metric-label">Ближайшая поддержка</div>
+        <div class="metric-val" id="supVal">$0.00</div>
+        <div class="metric-sub" id="supDist">Дистанция: —</div>
       </div>
-      <div class="metric-box">
-        <div class="metric-lbl">Ближайшее сопротивление</div>
-        <div class="metric-val" id="resVal" style="color:var(--red)">—</div>
+
+      <div class="metric-box" id="resBox">
+        <div class="metric-label">Ближайшее сопротивление</div>
+        <div class="metric-val" id="resVal">$0.00</div>
+        <div class="metric-sub" id="resDist">Дистанция: —</div>
       </div>
+
+      <div class="metric-box" style="grid-column: span 2;">
+        <div class="metric-label">Объёмный анализ (текущая / средняя за 20 свечей)</div>
+        <div class="metric-val" id="volVal">—</div>
+        <div class="metric-sub" id="volSub">—</div>
+      </div>
+    </div>
+
+    <div class="mtf-box">
+      <div>
+        <div class="metric-label">Сверка со старшим таймфреймом (<span id="htfLabel">4H</span>)</div>
+        <div style="font-weight: 700; margin-top: 2px;" id="mtfTrendVal">—</div>
+      </div>
+      <span class="badge neu" id="mtfSyncBadge">Проверка...</span>
     </div>
   </div>
 
-  <!-- БЛОК 2: ФАКТОРЫ ВЛИЯНИЯ И НОВОСТНОЙ ФОН -->
   <div class="card">
     <div class="card-head">
-      <div class="card-title">2. Факторы влияния на ценник</div>
-      <span style="font-size:11px; color:var(--hint);">События + Ончейн</span>
+      <span>2. Факторы влияния на ценник</span>
+      <span>События + Ончейн</span>
     </div>
-    <div id="newsBox"></div>
 
-    <div style="margin-top:10px;">
-      <textarea id="customNews" rows="2" placeholder="Добавить свой триггер (напр.: листинг фьючерсов, разлок 2% саплая, выход CPI)..." oninput="buildVerdict()"></textarea>
+    <div class="factor-item">
+      <span class="factor-tag">ETF / ПОТОКИ</span>
+      <div>Чистый приток/отток в спотовые фонды и ликвидность ордербука усиливают реакцию на ключевых уровнях.</div>
     </div>
+
+    <div class="factor-item">
+      <span class="factor-tag">МАКРО &amp; ВОЛАТИЛЬНОСТЬ</span>
+      <div>Реакция на макроданные, ставки и переход между торговыми сессиями усиливает импульсы и пробои диапазонов.</div>
+    </div>
+
+    <input id="customTriggerInput" class="trigger-input" type="text"
+      placeholder="Добавить свой триггер (напр.: листинг фьючерсов, разлок 2% саплая, выход CPI)..." />
   </div>
 
-  <!-- БЛОК 3: СВОДНЫЙ СЦЕНАРИЙ ДЛЯ ТРЕЙДЕРА -->
   <div class="card">
     <div class="card-head">
-      <div class="card-title">3. Сводный разбор и сценарий</div>
+      <span>3. Сводный разбор и сценарий</span>
+      <span id="scenarioTag">АВТО-ОЦЕНКА</span>
     </div>
-    <div class="verdict-box" id="verdictBox">Ожидание данных графика...</div>
+    <div class="summary-text" id="summaryText">Загрузка рыночных данных...</div>
   </div>
 
-  <div class="bottom-bar">
-    <button class="btn-primary" onclick="copyBrief()">Скопировать брифинг трейдера</button>
+  <div class="footer-cta">
+    <button class="copy-btn" id="copyBtn">Скопировать брифинг трейдера</button>
   </div>
 
   <script>
-    const tg = window.Telegram?.WebApp;
-    if (tg) { tg.ready(); tg.expand(); }
-
-    let currentState = {};
-
-    const SAMPLE_EVENTS = {
-      BTCUSDT: [
-        { type: "bull", tag: "ETF / Потоки", text: "Чистый приток в спотовые фонды усиливает спрос на откатах к зоне поддержки." },
-        { type: "neut", tag: "Макро", text: "Ожидание данных по инфляции и ставке — повышенная волатильность на открытии сессии США." }
-      ],
-      SOLUSDT: [
-        { type: "bull", tag: "Ончейн", text: "Рост объёмов DEX в сети Solana поддерживает интерес покупателей при пробое локальных максимумов." },
-        { type: "neut", tag: "Фандинг", text: "Ставка финансирования умеренно положительная — перегрева лонгов пока нет." }
-      ],
-      XRPUSDT: [
-        { type: "bull", tag: "Ликвидность", text: "Повышенный интерес крупных кошельков на ключевых круглых уровнях." },
-        { type: "bear", tag: "Риск", text: "Высокая чувствительность к новостным заголовкам — возможны резкие сквизы в обе стороны." }
-      ],
-      DEFAULT: [
-        { type: "neut", tag: "Рынок", text: "Движение коррелирует с динамикой BTC и общим индексом аппетита к риску." },
-        { type: "bull", tag: "Объём", text: "Следите за всплеском объёма при ретесте указанных уровней поддержки/сопротивления." }
-      ]
-    };
-
-    function selectCoin(sym, btn) {
-      document.querySelectorAll(".coin-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById("symbolInput").value = sym;
-      loadMarket();
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
     }
 
-    function calcEMA(data, period) {
+    const state = {
+      symbol: "BTCUSDT",
+      tf: "1h",
+      price: 0,
+      change24h: 0,
+      closes: [],
+      highs: [],
+      lows: [],
+      volumes: [],
+      ema9: 0,
+      ema21: 0,
+      rsi: 50,
+      support: 0,
+      resistance: 0,
+      volRatio: 1,
+      htfName: "4H",
+      htfTrend: "Нейтральный",
+      htfRsi: 50,
+      htfMatch: "neut",
+      ws: null,
+      microBuckets: [],
+      currentBucket: null,
+      fetchTimer: null
+    };
+
+    const el = {
+      symbolInput: document.getElementById("symbolInput"),
+      tfSelect: document.getElementById("tfSelect"),
+      refreshBtn: document.getElementById("refreshBtn"),
+      pairTfLabel: document.getElementById("pairTfLabel"),
+      priceVal: document.getElementById("priceVal"),
+      change24hVal: document.getElementById("change24hVal"),
+      trendVal: document.getElementById("trendVal"),
+      trendSub: document.getElementById("trendSub"),
+      rsiVal: document.getElementById("rsiVal"),
+      rsiSub: document.getElementById("rsiSub"),
+      supVal: document.getElementById("supVal"),
+      supDist: document.getElementById("supDist"),
+      supBox: document.getElementById("supBox"),
+      resVal: document.getElementById("resVal"),
+      resDist: document.getElementById("resDist"),
+      resBox: document.getElementById("resBox"),
+      volVal: document.getElementById("volVal"),
+      volSub: document.getElementById("volSub"),
+      htfLabel: document.getElementById("htfLabel"),
+      mtfTrendVal: document.getElementById("mtfTrendVal"),
+      mtfSyncBadge: document.getElementById("mtfSyncBadge"),
+      summaryText: document.getElementById("summaryText"),
+      customTriggerInput: document.getElementById("customTriggerInput"),
+      copyBtn: document.getElementById("copyBtn"),
+      liveStatusText: document.getElementById("liveStatusText"),
+      canvas: document.getElementById("chartCanvas")
+    };
+
+    function fmtPrice(num) {
+      if (!num || !isFinite(num)) return "$0.00";
+      if (num >= 1000) return "$" + num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (num >= 1) return "$" + num.toFixed(3);
+      return "$" + num.toFixed(5);
+    }
+
+    function calcEMA(values, period) {
+      if (!values.length) return 0;
       const k = 2 / (period + 1);
-      let ema = data[0];
-      for (let i = 1; i < data.length; i++) ema = data[i] * k + ema * (1 - k);
+      let ema = values[0];
+      for (let i = 1; i < values.length; i++) {
+        ema = values[i] * k + ema * (1 - k);
+      }
       return ema;
     }
 
-    function calcRSI(closes, period = 14) {
-      if (closes.length <= period) return 50;
-      let gains = 0, losses = 0;
-      for (let i = closes.length - period; i < closes.length; i++) {
-        const diff = closes[i] - closes[i - 1];
-        if (diff >= 0) gains += diff; else losses -= diff;
+    function calcRSI(values, period = 14) {
+      if (values.length <= period) return 50;
+      let gains = 0;
+      let losses = 0;
+      for (let i = values.length - period; i < values.length; i++) {
+        const diff = values[i] - values[i - 1];
+        if (diff >= 0) gains += diff;
+        else losses += Math.abs(diff);
       }
-      if (losses === 0) return 100;
-      const rs = (gains / period) / (losses / period);
+      const avgGain = gains / period;
+      const avgLoss = losses / period;
+      if (avgLoss === 0) return 100;
+      const rs = avgGain / avgLoss;
       return 100 - (100 / (1 + rs));
     }
 
-    function drawSparkline(closes, sup, res) {
-      const canvas = document.getElementById("chartCanvas");
-      const ctx = canvas.getContext("2d");
-      const w = canvas.width, h = canvas.height;
+    function getHigherTimeframe(tf) {
+      const map = {
+        "1s": { apiTf: "1m", label: "1M" },
+        "5s": { apiTf: "5m", label: "5M" },
+        "1m": { apiTf: "15m", label: "15M" },
+        "5m": { apiTf: "1h", label: "1H" },
+        "15m": { apiTf: "4h", label: "4H" },
+        "1h": { apiTf: "4h", label: "4H" },
+        "4h": { apiTf: "1d", label: "1D" },
+        "1d": { apiTf: "1w", label: "1W" }
+      };
+      return map[tf] || { apiTf: "4h", label: "4H" };
+    }
+
+    function computeLevelsAndVolume() {
+      const n = state.closes.length;
+      if (!n) return;
+
+      const sliceStart = Math.max(0, n - 30);
+      const recentHighs = state.highs.slice(sliceStart);
+      const recentLows = state.lows.slice(sliceStart);
+
+      let sup = Math.min(...recentLows);
+      let res = Math.max(...recentHighs);
+
+      if (sup >= state.price) sup = state.price * 0.985;
+      if (res <= state.price) res = state.price * 1.015;
+
+      state.support = sup;
+      state.resistance = res;
+
+      const volSlice = state.volumes.slice(-21, -1);
+      const avgVol = volSlice.length
+        ? volSlice.reduce((a, b) => a + b, 0) / volSlice.length
+        : (state.volumes[n - 1] || 1);
+      const curVol = state.volumes[n - 1] || 0;
+      state.volRatio = avgVol > 0 ? curVol / avgVol : 1;
+    }
+
+    function drawChart() {
+      const ctx = el.canvas.getContext("2d");
+      const w = el.canvas.width;
+      const h = el.canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      const min = Math.min(...closes, sup) * 0.998;
-      const max = Math.max(...closes, res) * 1.002;
-      const scaleY = val => h - 10 - ((val - min) / (max - min || 1)) * (h - 20);
+      const data = state.closes.slice(-60);
+      if (data.length < 2) return;
 
-      // Линии уровней
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
-      ctx.beginPath(); ctx.moveTo(0, scaleY(res)); ctx.lineTo(w, scaleY(res)); ctx.stroke();
+      const minVal = Math.min(...data);
+      const maxVal = Math.max(...data);
+      const span = (maxVal - minVal) || 1;
+      const padX = 12;
+      const padY = 14;
 
-      ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
-      ctx.beginPath(); ctx.moveTo(0, scaleY(sup)); ctx.lineTo(w, scaleY(sup)); ctx.stroke();
-      ctx.setLineDash([]);
+      const isUp = data[data.length - 1] >= data[0];
+      const strokeColor = isUp ? "#22c55e" : "#3b82f6";
 
-      // График цены
-      ctx.strokeStyle = "#3b82f6";
-      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      closes.forEach((c, i) => {
-        const x = (i / (closes.length - 1)) * w;
-        const y = scaleY(c);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      data.forEach((val, idx) => {
+        const x = padX + (idx / (data.length - 1)) * (w - padX * 2);
+        const y = h - padY - ((val - minVal) / span) * (h - padY * 2);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       });
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = strokeColor;
       ctx.stroke();
+
+      ctx.lineTo(w - padX, h - padY);
+      ctx.lineTo(padX, h - padY);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, isUp ? "rgba(34, 197, 94, 0.22)" : "rgba(59, 130, 246, 0.22)");
+      grad.addColorStop(1, "rgba(11, 15, 23, 0.0)");
+      ctx.fillStyle = grad;
+      ctx.fill();
     }
 
-    function fmtPrice(p) {
-      if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      if (p >= 1) return p.toFixed(4);
-      return p.toFixed(6);
+    function renderUI() {
+      const formattedPair = state.symbol.replace("USDT", "/USDT");
+      el.pairTfLabel.textContent = `${formattedPair} • ${state.tf.toUpperCase()}`;
+      el.priceVal.textContent = fmtPrice(state.price);
+
+      const chg = state.change24h;
+      el.change24hVal.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% (24ч)`;
+      el.change24hVal.className = "badge " + (chg > 0 ? "pos" : chg < 0 ? "neg" : "neu");
+
+      const isBull = state.ema9 > state.ema21;
+      el.trendVal.textContent = isBull ? "Восходящий ↑" : "Нисходящий ↓";
+      el.trendVal.style.color = isBull ? "#4ade80" : "#f87171";
+      el.trendSub.textContent = `EMA9 ${fmtPrice(state.ema9)} / EMA21 ${fmtPrice(state.ema21)}`;
+
+      el.rsiVal.textContent = state.rsi.toFixed(1);
+      if (state.rsi >= 70) {
+        el.rsiSub.textContent = "Перекупленность";
+      } else if (state.rsi <= 30) {
+        el.rsiSub.textContent = "Перепроданность";
+      } else {
+        el.rsiSub.textContent = "Нейтрально";
+      }
+
+      const distSupPct = state.price > 0 ? ((state.support - state.price) / state.price) * 100 : 0;
+      const distResPct = state.price > 0 ? ((state.resistance - state.price) / state.price) * 100 : 0;
+
+      el.supVal.textContent = fmtPrice(state.support);
+      el.supDist.textContent = `Дистанция: ${distSupPct.toFixed(2)}%`;
+      el.supBox.classList.toggle("near-alert", Math.abs(distSupPct) <= 0.8);
+
+      el.resVal.textContent = fmtPrice(state.resistance);
+      el.resDist.textContent = `Дистанция: +${Math.abs(distResPct).toFixed(2)}%`;
+      el.resBox.classList.toggle("near-alert", Math.abs(distResPct) <= 0.8);
+
+      el.volVal.textContent = `${state.volRatio.toFixed(2)}x от среднего (20)`;
+      if (state.volRatio >= 1.5) {
+        el.volSub.textContent = "Повышенный объём — сильное подтверждение импульса";
+      } else if (state.volRatio <= 0.65) {
+        el.volSub.textContent = "Пониженный объём — слабая активность, риск ложного хода";
+      } else {
+        el.volSub.textContent = "Рабочий объём в пределах нормы";
+      }
+
+      el.htfLabel.textContent = state.htfName;
+      el.mtfTrendVal.textContent = `${state.htfTrend} • RSI ${state.htfRsi.toFixed(1)}`;
+      if (state.htfMatch === "match") {
+        el.mtfSyncBadge.textContent = "Совпадение по тренду";
+        el.mtfSyncBadge.className = "badge pos";
+      } else if (state.htfMatch === "counter") {
+        el.mtfSyncBadge.textContent = "Контртренд";
+        el.mtfSyncBadge.className = "badge neg";
+      } else {
+        el.mtfSyncBadge.textContent = "Нейтрально";
+        el.mtfSyncBadge.className = "badge neu";
+      }
+
+      const triggerNote = el.customTriggerInput.value.trim();
+      const biasText = isBull
+        ? "Приоритет — работа от лонга на откатах к поддержке при удержании структуры."
+        : "Приоритет — осторожность с лонгами; реакция на сопротивление и уровни ликвидности.";
+
+      el.summaryText.textContent =
+        `${formattedPair} (${state.tf.toUpperCase()}) торгуется у ${fmtPrice(state.price)}. ` +
+        `${biasText} Объём: ${state.volRatio.toFixed(2)}x, старший ТФ (${state.htfName}): ${state.htfTrend}.` +
+        (triggerNote ? `\nАктивный триггер трейдера: ${triggerNote}` : "");
+
+      drawChart();
     }
 
-    async function loadMarket() {
-      const sym = (document.getElementById("symbolInput").value || "BTCUSDT").trim().toUpperCase();
-      const tf = document.getElementById("tfSelect").value;
-      document.getElementById("pairLabel").textContent = `${sym.replace("USDT", "/USDT")} • ${tf.toUpperCase()}`;
-
+    async function fetchHtfContext() {
+      const htf = getHigherTimeframe(state.tf);
+      state.htfName = htf.label;
       try {
-        const [tickerRes, klinesRes] = await Promise.all([
-          fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}`),
-          fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${tf}&limit=50`)
-        ]);
-
-        if (!tickerRes.ok || !klinesRes.ok) throw new Error("Тикер не найден");
-
-        const ticker = await tickerRes.json();
-        const klines = await klinesRes.json();
-
-        const lastPrice = parseFloat(ticker.lastPrice);
-        const chg24 = parseFloat(ticker.priceChangePercent);
-        const highs = klines.map(k => parseFloat(k[2]));
-        const lows = klines.map(k => parseFloat(k[3]));
+        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${htf.apiTf}&limit=40`);
+        if (!res.ok) return;
+        const klines = await res.json();
         const closes = klines.map(k => parseFloat(k[4]));
+        const e9 = calcEMA(closes, 9);
+        const e21 = calcEMA(closes, 21);
+        const r = calcRSI(closes, 14);
+        const htfBull = e9 > e21;
+        const ltfBull = state.ema9 > state.ema21;
 
-        const ema9 = calcEMA(closes.slice(-25), 9);
-        const ema21 = calcEMA(closes.slice(-35), 21);
-        const rsi = calcRSI(closes, 14);
-
-        const recentLows = lows.slice(-25);
-        const recentHighs = highs.slice(-25);
-        const support = Math.min(...recentLows);
-        const resistance = Math.max(...recentHighs);
-
-        const isUpTrend = ema9 > ema21;
-
-        document.getElementById("priceVal").textContent = `$${fmtPrice(lastPrice)}`;
-        const chgEl = document.getElementById("chgVal");
-        chgEl.textContent = `${chg24 >= 0 ? "+" : ""}${chg24.toFixed(2)}% (24ч)`;
-        chgEl.className = `price-chg ${chg24 >= 0 ? "up" : "down"}`;
-
-        document.getElementById("trendVal").textContent = isUpTrend ? "Восходящий ↑" : "Нисходящий ↓";
-        document.getElementById("trendVal").style.color = isUpTrend ? "var(--green)" : "var(--red)";
-
-        let rsiStatus = "Нейтрально";
-        if (rsi >= 70) rsiStatus = "Перекуплен";
-        else if (rsi <= 30) rsiStatus = "Перепродан";
-        document.getElementById("rsiVal").textContent = `${rsi.toFixed(1)} (${rsiStatus})`;
-
-        document.getElementById("supVal").textContent = `$${fmtPrice(support)}`;
-        document.getElementById("resVal").textContent = `$${fmtPrice(resistance)}`;
-
-        drawSparkline(closes, support, resistance);
-        renderNews(sym);
-
-        currentState = { sym, tf, lastPrice, chg24, isUpTrend, rsi, support, resistance };
-        buildVerdict();
-      } catch (e) {
-        document.getElementById("priceVal").textContent = "Ошибка тикера";
-        document.getElementById("verdictBox").textContent = "Проверьте правильность пары (например: BTCUSDT, SOLUSDT, XRPUSDT) или доступ к API Binance.";
+        state.htfTrend = htfBull ? "Восходящий ↑" : "Нисходящий ↓";
+        state.htfRsi = r;
+        state.htfMatch = htfBull === ltfBull ? "match" : "counter";
+      } catch (_) {
+        state.htfMatch = "neut";
       }
     }
 
-    function renderNews(sym) {
-      const list = SAMPLE_EVENTS[sym] || SAMPLE_EVENTS.DEFAULT;
-      const box = document.getElementById("newsBox");
-      box.innerHTML = list.map(n => `
-        <div class="news-item">
-          <span class="tag tag-${n.type}">${n.tag}</span>${n.text}
-        </div>
-      `).join("");
+    function stopStream() {
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+      if (state.fetchTimer) {
+        clearInterval(state.fetchTimer);
+        state.fetchTimer = null;
+      }
     }
 
-    function buildVerdict() {
-      if (!currentState.lastPrice) return;
-      const { sym, tf, lastPrice, isUpTrend, rsi, support, resistance } = currentState;
-      const custom = document.getElementById("customNews").value.trim();
+    function startMicroSecondStream(bucketSec) {
+      stopStream();
+      el.liveStatusText.textContent = `WS • ${bucketSec}S STREAM`;
 
-      const distToSup = (((lastPrice - support) / lastPrice) * 100).toFixed(2);
-      const distToRes = (((resistance - lastPrice) / lastPrice) * 100).toFixed(2);
+      const bucketMs = bucketSec * 1000;
+      const wsUrl = `wss://stream.binance.com:9443/ws/${state.symbol.toLowerCase()}@aggTrade`;
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
 
-      let bias = isUpTrend && rsi < 68
-        ? "Приоритет: поиск Long от поддержки или на закреплении выше сопротивления."
-        : !isUpTrend && rsi > 32
-        ? "Приоритет: осторожность с покупками, реакция на сопротивление или отбой от нижней границы."
-        : "Зона повышенного риска: возможен откат / снятие ликвидности перед продолжением движения.";
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        const p = parseFloat(msg.p);
+        const q = parseFloat(msg.q);
+        const t = Number(msg.T);
+        if (!p || isNaN(p)) return;
 
-      const newsNote = custom ? `\n⚡ Учтённый триггер: ${custom} (ожидается всплеск волатильности).` : "";
+        const bucketId = Math.floor(t / bucketMs);
 
-      const text =
-`📊 Аналитика ${sym} (${tf.toUpperCase()}) • Цена: $${fmtPrice(lastPrice)}
-• Структура: ${isUpTrend ? "бычий импульс (EMA9 > EMA21)" : "давление продавцов (EMA9 < EMA21)"}, RSI = ${rsi.toFixed(1)}
-• До поддержки $${fmtPrice(support)}: ${distToSup}% | До сопротивления $${fmtPrice(resistance)}: ${distToRes}%
-• Вывод: ${bias}${newsNote}
-⚠️ Не финсовет: соблюдайте риск на сделку и стоп за уровнем.`;
+        if (!state.currentBucket || state.currentBucket.id !== bucketId) {
+          if (state.currentBucket) {
+            state.microBuckets.push(state.currentBucket);
+            if (state.microBuckets.length > 80) state.microBuckets.shift();
+          }
+          state.currentBucket = {
+            id: bucketId,
+            open: p,
+            high: p,
+            low: p,
+            close: p,
+            vol: q
+          };
+        } else {
+          state.currentBucket.high = Math.max(state.currentBucket.high, p);
+          state.currentBucket.low = Math.min(state.currentBucket.low, p);
+          state.currentBucket.close = p;
+          state.currentBucket.vol += q;
+        }
 
-      document.getElementById("verdictBox").textContent = text;
+        const series = [...state.microBuckets, state.currentBucket];
+        state.price = p;
+        state.closes = series.map(b => b.close);
+        state.highs = series.map(b => b.high);
+        state.lows = series.map(b => b.low);
+        state.volumes = series.map(b => b.vol);
+
+        state.ema9 = calcEMA(state.closes, 9);
+        state.ema21 = calcEMA(state.closes, 21);
+        state.rsi = calcRSI(state.closes, 14);
+        computeLevelsAndVolume();
+        renderUI();
+      };
     }
 
-    function copyBrief() {
-      const text = document.getElementById("verdictBox").textContent;
-      navigator.clipboard?.writeText(text);
-      if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
-      alert("Брифинг скопирован в буфер обмена");
+    async function loadMarketData() {
+      const rawSymbol = el.symbolInput.value.trim().toUpperCase();
+      if (rawSymbol) state.symbol = rawSymbol;
+      state.tf = el.tfSelect.value;
+
+      document.querySelectorAll(".ticker-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.symbol === state.symbol);
+      });
+
+      try {
+        const tickerRes = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${state.symbol}`);
+        if (tickerRes.ok) {
+          const tickerData = await tickerRes.json();
+          state.change24h = parseFloat(tickerData.priceChangePercent) || 0;
+          state.price = parseFloat(tickerData.lastPrice) || state.price;
+        }
+      } catch (_) {}
+
+      if (state.tf === "1s") {
+        state.microBuckets = [];
+        state.currentBucket = null;
+        await fetchHtfContext();
+        startMicroSecondStream(1);
+        return;
+      }
+
+      if (state.tf === "5s") {
+        state.microBuckets = [];
+        state.currentBucket = null;
+        await fetchHtfContext();
+        startMicroSecondStream(5);
+        return;
+      }
+
+      stopStream();
+      el.liveStatusText.textContent = "LIVE • BINANCE";
+
+      try {
+        const kRes = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.tf}&limit=100`);
+        const klines = await kRes.json();
+        if (!Array.isArray(klines) || !klines.length) return;
+
+        state.closes = klines.map(k => parseFloat(k[4]));
+        state.highs = klines.map(k => parseFloat(k[2]));
+        state.lows = klines.map(k => parseFloat(k[3]));
+        state.volumes = klines.map(k => parseFloat(k[5]));
+        state.price = state.closes[state.closes.length - 1];
+
+        state.ema9 = calcEMA(state.closes, 9);
+        state.ema21 = calcEMA(state.closes, 21);
+        state.rsi = calcRSI(state.closes, 14);
+
+        computeLevelsAndVolume();
+        await fetchHtfContext();
+        renderUI();
+      } catch (err) {
+        el.summaryText.textContent = "Не удалось получить данные с Binance. Проверьте тикер или соединение.";
+      }
     }
 
-    loadMarket();
+    document.querySelectorAll(".ticker-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.symbol = btn.dataset.symbol;
+        el.symbolInput.value = state.symbol;
+        loadMarketData();
+      });
+    });
+
+    el.tfSelect.addEventListener("change", loadMarketData);
+    el.refreshBtn.addEventListener("click", loadMarketData);
+    el.symbolInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") loadMarketData();
+    });
+    el.customTriggerInput.addEventListener("input", renderUI);
+
+    el.copyBtn.addEventListener("click", async () => {
+      const text = el.summaryText.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        el.copyBtn.textContent = "Брифинг скопирован ✓";
+        setTimeout(() => { el.copyBtn.textContent = "Скопировать брифинг трейдера"; }, 1800);
+      } catch (_) {}
+    });
+
+    loadMarketData();
+    state.fetchTimer = setInterval(() => {
+      if (state.tf !== "1s" && state.tf !== "5s") loadMarketData();
+    }, 20000);
   </script>
 </body>
 </html>
