@@ -229,15 +229,51 @@
     .chart-shell {
       position: relative;
       width: 100%;
-      height: 300px;
+      height: 305px;
       background: var(--bg);
       border-bottom: 1px solid var(--border);
+      touch-action: none;
+      user-select: none;
     }
 
     canvas#chartCanvas {
       width: 100%;
       height: 100%;
       display: block;
+    }
+
+    .zoom-controls {
+      position: absolute;
+      left: 10px;
+      bottom: 30px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(16, 20, 28, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      z-index: 5;
+    }
+
+    .zoom-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .zoom-label {
+      font-size: 10px;
+      color: var(--muted);
+      padding: 0 4px;
+      font-weight: 600;
     }
 
     .ind-tabs {
@@ -586,8 +622,14 @@
     <span id="legBoll" style="color: #60a5fa;">BOLL(20,2): —</span>
   </div>
 
-  <div class="chart-shell">
+  <div class="chart-shell" id="chartShell">
     <canvas id="chartCanvas"></canvas>
+    <div class="zoom-controls">
+      <button class="zoom-btn" id="zoomInBtn" title="Приблизить">+</button>
+      <button class="zoom-btn" id="zoomOutBtn" title="Отдалить">−</button>
+      <button class="zoom-btn" id="zoomResetBtn" title="Сбросить масштаб">1:1</button>
+      <span class="zoom-label" id="zoomCountLabel">48 св.</span>
+    </div>
   </div>
 
   <div class="ind-tabs" id="indTabs">
@@ -670,6 +712,8 @@
       indMode: "BOTH",
       newsFilter: "ALL",
       newsItems: [],
+      visibleCount: 48,
+      panOffset: 0,
       price: 0,
       prevPrice: 0,
       change24h: 0,
@@ -721,6 +765,26 @@
       if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
       if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
       return v.toFixed(0);
+    }
+
+    function clampViewport() {
+      const total = state.candles.length;
+      const minVis = 14;
+      const maxVis = Math.max(minVis, Math.min(100, total || 48));
+      state.visibleCount = Math.max(minVis, Math.min(state.visibleCount, maxVis));
+
+      const maxOffset = Math.max(0, total - state.visibleCount);
+      state.panOffset = Math.max(0, Math.min(state.panOffset, maxOffset));
+      $("zoomCountLabel").textContent = `${state.visibleCount} св.`;
+    }
+
+    function getVisibleCandles() {
+      clampViewport();
+      const total = state.candles.length;
+      if (!total) return [];
+      const endIdx = Math.max(1, total - state.panOffset);
+      const startIdx = Math.max(0, endIdx - state.visibleCount);
+      return state.candles.slice(startIdx, endIdx);
     }
 
     async function translateToRu(text) {
@@ -1086,14 +1150,14 @@
       }
     }
 
-    function drawChartTag(ctx, x, y, text, bgColor, fgColor, dpr) {
+    function drawChartTag(ctx, x, y, text, bgColor, fgColor, dpr, plotW, topPad, plotH) {
       ctx.save();
       ctx.font = `bold ${Math.round(10 * dpr)}px -apple-system, sans-serif`;
       const padX = 7 * dpr;
       const h = 18 * dpr;
       const w = ctx.measureText(text).width + padX * 2;
-      const clampedX = Math.max(4 * dpr, Math.min(x, ctx.canvas.width - w - 82 * dpr));
-      const clampedY = Math.max(4 * dpr, Math.min(y, ctx.canvas.height - h - 28 * dpr));
+      const clampedX = Math.max(4 * dpr, Math.min(x, plotW - w - 4 * dpr));
+      const clampedY = Math.max(topPad + 2 * dpr, Math.min(y, topPad + plotH - h - 2 * dpr));
 
       ctx.fillStyle = bgColor;
       ctx.beginPath();
@@ -1109,7 +1173,7 @@
     function drawTerminalChart() {
       const canvas = $("chartCanvas");
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       const w = Math.max(300, Math.floor(rect.width * dpr));
       const h = Math.max(200, Math.floor(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -1120,12 +1184,12 @@
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, w, h);
 
-      const visible = state.candles.slice(-48);
+      const visible = getVisibleCandles();
       if (visible.length < 2) return;
 
       const rightAxisW = Math.round(76 * dpr);
       const bottomAxisH = Math.round(24 * dpr);
-      const topPad = Math.round(26 * dpr);
+      const topPad = Math.round(28 * dpr);
       const volH = Math.round(26 * dpr);
       const plotW = w - rightAxisW;
       const plotH = h - bottomAxisH - topPad - volH;
@@ -1167,11 +1231,16 @@
         ctx.fillText(fmtNum(pVal), plotW + 6 * dpr, y + 4 * dpr);
       }
 
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, topPad, plotW, plotH + volH);
+      ctx.clip();
+
       const maxVol = Math.max(...vols, 1);
       const volBaseY = topPad + plotH + volH;
       visible.forEach((c, idx) => {
         const cx = idx * stepX + stepX / 2;
-        const barW = Math.max(2 * dpr, Math.min(9 * dpr, stepX * 0.52));
+        const barW = Math.max(2 * dpr, Math.min(14 * dpr, stepX * 0.56));
         const bh = Math.max(2 * dpr, (c.v / maxVol) * (volH - 4 * dpr));
         ctx.fillStyle = c.c >= c.o ? "rgba(22, 199, 132, 0.24)" : "rgba(234, 57, 67, 0.24)";
         ctx.fillRect(cx - barW / 2, volBaseY - bh, barW, bh);
@@ -1190,14 +1259,14 @@
         grad.addColorStop(1, "rgba(10, 12, 16, 0.0)");
         drawSmoothCurve(ctx, pts, lineCol, 2.2 * dpr, grad);
       } else {
-        const bodyW = Math.max(3 * dpr, Math.min(10 * dpr, stepX * 0.58));
+        const bodyW = Math.max(3 * dpr, Math.min(15 * dpr, stepX * 0.62));
         visible.forEach((c, idx) => {
           const cx = idx * stepX + stepX / 2;
           const isBull = c.c >= c.o;
           const color = isBull ? "#16c784" : "#ea3943";
 
           ctx.strokeStyle = color;
-          ctx.lineWidth = 1.2 * dpr;
+          ctx.lineWidth = 1.25 * dpr;
           ctx.beginPath();
           ctx.moveTo(cx, yForPrice(c.h));
           ctx.lineTo(cx, yForPrice(c.l));
@@ -1220,8 +1289,8 @@
             upPts.push({ x, y: yForPrice(b.upper) });
             loPts.push({ x, y: yForPrice(b.lower) });
           }
-          drawSmoothCurve(ctx, upPts, "rgba(96, 165, 250, 0.65)", 1.2 * dpr);
-          drawSmoothCurve(ctx, loPts, "rgba(168, 85, 247, 0.65)", 1.2 * dpr);
+          drawSmoothCurve(ctx, upPts, "rgba(96, 165, 250, 0.65)", 1.25 * dpr);
+          drawSmoothCurve(ctx, loPts, "rgba(168, 85, 247, 0.65)", 1.25 * dpr);
         }
 
         if (state.indMode === "BOTH" || state.indMode === "EMA") {
@@ -1229,8 +1298,8 @@
           const e21 = calcEMAArray(closes, 21);
           const pts9 = e9.map((v, i) => ({ x: i * stepX + stepX / 2, y: yForPrice(v) }));
           const pts21 = e21.map((v, i) => ({ x: i * stepX + stepX / 2, y: yForPrice(v) }));
-          drawSmoothCurve(ctx, pts9, "#f5a623", 1.5 * dpr);
-          drawSmoothCurve(ctx, pts21, "#c084fc", 1.5 * dpr);
+          drawSmoothCurve(ctx, pts9, "#f5a623", 1.55 * dpr);
+          drawSmoothCurve(ctx, pts21, "#c084fc", 1.55 * dpr);
         }
       }
 
@@ -1244,21 +1313,45 @@
         ctx,
         maxIdx * stepX,
         yForPrice(visible[maxIdx].h) - 20 * dpr,
-        "Пик / тест сопротивления",
+        "Пик / сопротивление",
         "rgba(234, 57, 67, 0.88)",
         "#ffffff",
-        dpr
+        dpr,
+        plotW,
+        topPad,
+        plotH
       );
 
       drawChartTag(
         ctx,
         minIdx * stepX,
         yForPrice(visible[minIdx].l) + 4 * dpr,
-        "Локальный минимум / поддержка",
+        "Минимум / поддержка",
         "rgba(22, 199, 132, 0.88)",
         "#06130d",
-        dpr
+        dpr,
+        plotW,
+        topPad,
+        plotH
       );
+
+      if (state.price > 0) {
+        const curY = yForPrice(state.price);
+        const up = state.price >= (state.prevPrice || state.price);
+        const tagColor = up ? "#16c784" : "#ea3943";
+
+        ctx.save();
+        ctx.setLineDash([4 * dpr, 4 * dpr]);
+        ctx.strokeStyle = tagColor;
+        ctx.lineWidth = 1.1 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(0, curY);
+        ctx.lineTo(plotW, curY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
 
       const regimeBg = state.regimeTone === "up"
         ? "rgba(22, 199, 132, 0.22)"
@@ -1278,24 +1371,16 @@
         `Фаза: ${state.regimeLabel}`,
         regimeBg,
         regimeFg,
-        dpr
+        dpr,
+        plotW,
+        0,
+        h
       );
 
       if (state.price > 0) {
-        const curY = yForPrice(state.price);
+        const curY = Math.max(topPad + 8 * dpr, Math.min(topPad + plotH - 8 * dpr, yForPrice(state.price)));
         const up = state.price >= (state.prevPrice || state.price);
         const tagColor = up ? "#16c784" : "#ea3943";
-
-        ctx.save();
-        ctx.setLineDash([4 * dpr, 4 * dpr]);
-        ctx.strokeStyle = tagColor;
-        ctx.lineWidth = 1.1 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(0, curY);
-        ctx.lineTo(plotW, curY);
-        ctx.stroke();
-        ctx.restore();
-
         const pillH = 20 * dpr;
         ctx.fillStyle = tagColor;
         ctx.fillRect(plotW + 2 * dpr, curY - pillH / 2, rightAxisW - 4 * dpr, pillH);
@@ -1316,6 +1401,103 @@
         const x = i * stepX + stepX / 2;
         ctx.textAlign = pos === 0 ? "left" : pos === 2 ? "right" : "center";
         ctx.fillText(label, Math.min(plotW - 8 * dpr, Math.max(8 * dpr, x)), h - 6 * dpr);
+      });
+    }
+
+    function setupChartInteractions() {
+      const shell = $("chartShell");
+      let isDragging = false;
+      let startX = 0;
+      let startPan = 0;
+      let pinchStartDist = 0;
+      let pinchStartVisible = state.visibleCount;
+
+      shell.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? 6 : -6;
+        state.visibleCount += delta;
+        clampViewport();
+        drawTerminalChart();
+      }, { passive: false });
+
+      shell.addEventListener("mousedown", (e) => {
+        if (e.target.closest(".zoom-controls")) return;
+        isDragging = true;
+        startX = e.clientX;
+        startPan = state.panOffset;
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const stepPx = Math.max(6, shell.clientWidth / state.visibleCount);
+        const shiftCandles = Math.round(dx / stepPx);
+        state.panOffset = startPan + shiftCandles;
+        clampViewport();
+        drawTerminalChart();
+      });
+
+      window.addEventListener("mouseup", () => {
+        isDragging = false;
+      });
+
+      shell.addEventListener("touchstart", (e) => {
+        if (e.target.closest(".zoom-controls")) return;
+        if (e.touches.length === 2) {
+          isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy) || 1;
+          pinchStartVisible = state.visibleCount;
+        } else if (e.touches.length === 1) {
+          isDragging = true;
+          startX = e.touches[0].clientX;
+          startPan = state.panOffset;
+        }
+      }, { passive: true });
+
+      shell.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy) || pinchStartDist;
+          const ratio = pinchStartDist / dist;
+          state.visibleCount = Math.round(pinchStartVisible * ratio);
+          clampViewport();
+          drawTerminalChart();
+        } else if (e.touches.length === 1 && isDragging) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - startX;
+          const stepPx = Math.max(6, shell.clientWidth / state.visibleCount);
+          const shiftCandles = Math.round(dx / stepPx);
+          state.panOffset = startPan + shiftCandles;
+          clampViewport();
+          drawTerminalChart();
+        }
+      }, { passive: false });
+
+      shell.addEventListener("touchend", () => {
+        isDragging = false;
+      });
+
+      $("zoomInBtn").addEventListener("click", () => {
+        state.visibleCount -= 8;
+        clampViewport();
+        drawTerminalChart();
+      });
+
+      $("zoomOutBtn").addEventListener("click", () => {
+        state.visibleCount += 8;
+        clampViewport();
+        drawTerminalChart();
+      });
+
+      $("zoomResetBtn").addEventListener("click", () => {
+        state.visibleCount = 48;
+        state.panOffset = 0;
+        clampViewport();
+        drawTerminalChart();
       });
     }
 
@@ -1463,7 +1645,7 @@
               c: state.currentBucket.c,
               v: state.currentBucket.v
             });
-            if (state.candles.length > 70) state.candles.shift();
+            if (state.candles.length > 100) state.candles.shift();
           }
           state.currentBucket = { id: bId, t: ts, o: p, h: p, l: p, c: p, v: q };
         } else {
@@ -1550,6 +1732,7 @@
       btn.addEventListener("click", () => {
         state.symbol = btn.dataset.symbol;
         $("symbolInput").value = state.symbol;
+        state.panOffset = 0;
         loadTerminal();
         loadNewsFeed();
       });
@@ -1560,6 +1743,7 @@
         document.querySelectorAll(".tf-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         state.tf = btn.dataset.tf;
+        state.panOffset = 0;
         loadTerminal();
       });
     });
@@ -1589,6 +1773,7 @@
     });
     $("symbolInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
+        state.panOffset = 0;
         loadTerminal();
         loadNewsFeed();
       }
@@ -1607,6 +1792,7 @@
       } catch (_) {}
     });
 
+    setupChartInteractions();
     window.addEventListener("resize", drawTerminalChart);
     loadTerminal();
     loadNewsFeed();
