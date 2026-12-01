@@ -53,7 +53,8 @@
     .pair-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .pair-title {
@@ -83,6 +84,18 @@
       background: var(--green);
     }
 
+    .ex-select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      outline: none;
+      cursor: pointer;
+    }
+
     .pair-right {
       display: flex;
       align-items: center;
@@ -90,7 +103,7 @@
     }
 
     .custom-pair-input {
-      width: 96px;
+      width: 92px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--text);
@@ -157,7 +170,7 @@
       font-weight: 700;
       letter-spacing: -0.03em;
       line-height: 1.1;
-      transition: color 0.15s ease;
+      transition: color 0.12s ease;
     }
 
     .price-meta {
@@ -624,8 +637,12 @@
         <span class="pair-title" id="headerPair">BTC/USDT</span>
         <span class="live-chip">
           <span class="live-dot"></span>
-          <span id="streamModeTag">LIVE</span>
+          <span id="streamModeTag">WS LIVE</span>
         </span>
+        <select id="exchangeSelect" class="ex-select" title="Источник биржи">
+          <option value="BINANCE" selected>Binance</option>
+          <option value="BYBIT">Bybit</option>
+        </select>
       </div>
       <div class="pair-right">
         <input id="symbolInput" class="custom-pair-input" type="text" value="BTCUSDT" placeholder="PAIRUSDT" />
@@ -785,6 +802,7 @@
     }
 
     const state = {
+      exchange: "BINANCE",
       symbol: "BTCUSDT",
       tf: "1h",
       indMode: "BOTH",
@@ -823,11 +841,25 @@
       htfRsi: 50,
       htfMatch: "neu",
       ws: null,
+      wsPingTimer: null,
       currentBucket: null,
-      pollTimer: null
+      metaTimer: null,
+      rafId: null,
+      needsRender: false
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function scheduleRender() {
+      state.needsRender = true;
+      if (state.rafId) return;
+      state.rafId = requestAnimationFrame(() => {
+        state.rafId = null;
+        if (!state.needsRender) return;
+        state.needsRender = false;
+        renderAll();
+      });
+    }
 
     const CRYPTO_DICTIONARY = [
       [/\bbitcoin\b/gi, "Биткоин"],
@@ -1164,7 +1196,7 @@
         if (snap) {
           state.newsItems = snap;
           renderNewsList();
-          renderAll();
+          scheduleRender();
           return;
         }
       }
@@ -1224,7 +1256,7 @@
         state.newsItems = fallback;
         saveNewsSnapshot(baseCoin, fallback);
         renderNewsList();
-        renderAll();
+        scheduleRender();
         return;
       }
 
@@ -1257,7 +1289,7 @@
       state.newsItems = translatedItems;
       saveNewsSnapshot(baseCoin, translatedItems);
       renderNewsList();
-      renderAll();
+      scheduleRender();
     }
 
     function renderNewsList() {
@@ -1337,6 +1369,24 @@
       return map[tf] || { api: "4h", label: "4Ч" };
     }
 
+    function toExchangeInterval(tf, exchange) {
+      if (exchange === "BINANCE") {
+        if (tf === "30s") return "1m";
+        return tf;
+      }
+      const bybitMap = {
+        "30s": "1",
+        "1m": "1",
+        "5m": "5",
+        "15m": "15",
+        "1h": "60",
+        "4h": "240",
+        "1d": "D",
+        "1w": "W"
+      };
+      return bybitMap[tf] || "60";
+    }
+
     function detectMarketRegime(closes) {
       const spreadPct = state.ema21 > 0 ? Math.abs(state.ema9 - state.ema21) / state.ema21 * 100 : 0;
       const recent = closes.slice(-8);
@@ -1409,43 +1459,141 @@
       detectMarketRegime(closes);
     }
 
+    function applyLiveTick(p, q, ts) {
+      if (!p || isNaN(p) || p <= 0) return;
+      state.prevPrice = state.price || p;
+      state.price = p;
+
+      const bucketMs = state.tf === "30s" ? 30000 : null;
+      if (bucketMs && state.candles.length) {
+        const bId = Math.floor(ts / bucketMs);
+        if (!state.currentBucket || state.currentBucket.id !== bId) {
+          if (state.currentBucket) {
+            state.candles.push({
+              t: state.currentBucket.t,
+              o: state.currentBucket.o,
+              h: state.currentBucket.h,
+              l: state.currentBucket.l,
+              c: state.currentBucket.c,
+              v: state.currentBucket.v
+            });
+            if (state.candles.length > 100) state.candles.shift();
+          }
+          state.currentBucket = { id: bId, t: ts, o: p, h: p, l: p, c: p, v: q || 0 };
+        } else {
+          state.currentBucket.h = Math.max(state.currentBucket.h, p);
+          state.currentBucket.l = Math.min(state.currentBucket.l, p);
+          state.currentBucket.c = p;
+          state.currentBucket.v += (q || 0);
+        }
+        state.candles[state.candles.length - 1] = {
+          t: state.currentBucket.t,
+          o: state.currentBucket.o,
+          h: state.currentBucket.h,
+          l: state.currentBucket.l,
+          c: state.currentBucket.c,
+          v: state.currentBucket.v
+        };
+      } else if (state.candles.length) {
+        const last = state.candles[state.candles.length - 1];
+        last.c = p;
+        last.h = Math.max(last.h, p);
+        last.l = Math.min(last.l, p);
+        if (q && !isNaN(q)) last.v += q;
+      }
+
+      recomputeIndicators();
+      scheduleRender();
+    }
+
+    function applyLiveCandle(cObj, isFinal) {
+      if (!cObj || !cObj.c || !state.candles.length) return;
+      state.prevPrice = state.price || cObj.o;
+      state.price = cObj.c;
+
+      const lastIdx = state.candles.length - 1;
+      const last = state.candles[lastIdx];
+      if (cObj.t && cObj.t > last.t) {
+        state.candles.push(cObj);
+        if (state.candles.length > 100) state.candles.shift();
+      } else {
+        state.candles[lastIdx] = {
+          t: cObj.t || last.t,
+          o: cObj.o || last.o,
+          h: Math.max(last.h, cObj.h),
+          l: Math.min(last.l, cObj.l),
+          c: cObj.c,
+          v: cObj.v || last.v
+        };
+      }
+
+      recomputeIndicators();
+      scheduleRender();
+    }
+
     async function fetchOrderBookAndDerivatives() {
       try {
-        const rDepth = await fetch(`https://api.binance.com/api/v3/depth?symbol=${state.symbol}&limit=20`);
-        if (rDepth.ok) {
-          const d = await rDepth.json();
-          const bids = Array.isArray(d.bids) ? d.bids : [];
-          const asks = Array.isArray(d.asks) ? d.asks : [];
-          const bidVol = bids.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
-          const askVol = asks.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
-          const totalVol = bidVol + askVol;
-          if (totalVol > 0) {
-            state.bidPct = Math.round((bidVol / totalVol) * 100);
-            state.askPct = 100 - state.bidPct;
+        if (state.exchange === "BINANCE") {
+          const rDepth = await fetch(`https://api.binance.com/api/v3/depth?symbol=${state.symbol}&limit=20`);
+          if (rDepth.ok) {
+            const d = await rDepth.json();
+            const bids = d.bids || [];
+            const asks = d.asks || [];
+            const bidVol = bids.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
+            const askVol = asks.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
+            const totalVol = bidVol + askVol;
+            if (totalVol > 0) {
+              state.bidPct = Math.round((bidVol / totalVol) * 100);
+              state.askPct = 100 - state.bidPct;
+            }
+            const bestBid = bids[0] ? parseFloat(bids[0][0]) : 0;
+            const bestAsk = asks[0] ? parseFloat(asks[0][0]) : 0;
+            if (bestBid > 0 && bestAsk > 0) state.spreadPct = ((bestAsk - bestBid) / bestAsk) * 100;
           }
-          const bestBid = bids[0] ? parseFloat(bids[0][0]) : 0;
-          const bestAsk = asks[0] ? parseFloat(asks[0][0]) : 0;
-          if (bestBid > 0 && bestAsk > 0) {
-            state.spreadPct = ((bestAsk - bestBid) / bestAsk) * 100;
-          }
-        }
-      } catch (_) {}
 
-      try {
-        const [rPrem, rOi] = await Promise.all([
-          fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${state.symbol}`),
-          fetch(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${state.symbol}`)
-        ]);
-        if (rPrem.ok) {
-          const pData = await rPrem.json();
-          const fr = parseFloat(pData.lastFundingRate);
-          if (!isNaN(fr)) state.fundingRate = fr * 100;
-        }
-        if (rOi.ok) {
-          const oData = await rOi.json();
-          const oiCoins = parseFloat(oData.openInterest);
-          if (!isNaN(oiCoins) && state.price > 0) {
-            state.openInterestUsd = oiCoins * state.price;
+          const [rPrem, rOi] = await Promise.all([
+            fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${state.symbol}`),
+            fetch(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${state.symbol}`)
+          ]);
+          if (rPrem.ok) {
+            const pData = await rPrem.json();
+            const fr = parseFloat(pData.lastFundingRate);
+            if (!isNaN(fr)) state.fundingRate = fr * 100;
+          }
+          if (rOi.ok) {
+            const oData = await rOi.json();
+            const oiCoins = parseFloat(oData.openInterest);
+            if (!isNaN(oiCoins) && state.price > 0) state.openInterestUsd = oiCoins * state.price;
+          }
+        } else {
+          const rDepth = await fetch(`https://api.bybit.com/v5/market/orderbook?category=spot&symbol=${state.symbol}&limit=25`);
+          if (rDepth.ok) {
+            const d = await rDepth.json();
+            const res = d && d.result;
+            const bids = (res && res.b) || [];
+            const asks = (res && res.a) || [];
+            const bidVol = bids.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
+            const askVol = asks.reduce((acc, [p, q]) => acc + parseFloat(p) * parseFloat(q), 0);
+            const totalVol = bidVol + askVol;
+            if (totalVol > 0) {
+              state.bidPct = Math.round((bidVol / totalVol) * 100);
+              state.askPct = 100 - state.bidPct;
+            }
+            const bestBid = bids[0] ? parseFloat(bids[0][0]) : 0;
+            const bestAsk = asks[0] ? parseFloat(asks[0][0]) : 0;
+            if (bestBid > 0 && bestAsk > 0) state.spreadPct = ((bestAsk - bestBid) / bestAsk) * 100;
+          }
+
+          const rTick = await fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${state.symbol}`);
+          if (rTick.ok) {
+            const tJson = await rTick.json();
+            const item = tJson && tJson.result && tJson.result.list && tJson.result.list[0];
+            if (item) {
+              const fr = parseFloat(item.fundingRate);
+              if (!isNaN(fr)) state.fundingRate = fr * 100;
+              const oiVal = parseFloat(item.openInterestValue);
+              if (!isNaN(oiVal)) state.openInterestUsd = oiVal;
+            }
           }
         }
       } catch (_) {}
@@ -1795,8 +1943,7 @@
 
       shell.addEventListener("wheel", (e) => {
         e.preventDefault();
-        const delta = e.deltaY > 0 ? 6 : -6;
-        state.visibleCount += delta;
+        state.visibleCount += (e.deltaY > 0 ? 6 : -6);
         clampViewport();
         drawTerminalChart();
       }, { passive: false });
@@ -1813,16 +1960,13 @@
         if (isDragging) {
           const dx = e.clientX - startX;
           const stepPx = Math.max(6, shell.clientWidth / state.visibleCount);
-          const shiftCandles = Math.round(dx / stepPx);
-          state.panOffset = startPan + shiftCandles;
+          state.panOffset = startPan + Math.round(dx / stepPx);
           clampViewport();
           drawTerminalChart();
         }
       });
 
-      window.addEventListener("mouseup", () => {
-        isDragging = false;
-      });
+      window.addEventListener("mouseup", () => { isDragging = false; });
 
       shell.addEventListener("touchstart", (e) => {
         if (e.target.closest(".zoom-controls")) return;
@@ -1846,37 +1990,23 @@
           const dx = e.touches[0].clientX - e.touches[1].clientX;
           const dy = e.touches[0].clientY - e.touches[1].clientY;
           const dist = Math.hypot(dx, dy) || pinchStartDist;
-          const ratio = pinchStartDist / dist;
-          state.visibleCount = Math.round(pinchStartVisible * ratio);
+          state.visibleCount = Math.round(pinchStartVisible * (pinchStartDist / dist));
           clampViewport();
           drawTerminalChart();
         } else if (e.touches.length === 1 && isDragging) {
           e.preventDefault();
           const dx = e.touches[0].clientX - startX;
           const stepPx = Math.max(6, shell.clientWidth / state.visibleCount);
-          const shiftCandles = Math.round(dx / stepPx);
-          state.panOffset = startPan + shiftCandles;
+          state.panOffset = startPan + Math.round(dx / stepPx);
           clampViewport();
           updateCrosshairReadout(e.touches[0].clientX);
         }
       }, { passive: false });
 
-      shell.addEventListener("touchend", () => {
-        isDragging = false;
-      });
+      shell.addEventListener("touchend", () => { isDragging = false; });
 
-      $("zoomInBtn").addEventListener("click", () => {
-        state.visibleCount -= 8;
-        clampViewport();
-        drawTerminalChart();
-      });
-
-      $("zoomOutBtn").addEventListener("click", () => {
-        state.visibleCount += 8;
-        clampViewport();
-        drawTerminalChart();
-      });
-
+      $("zoomInBtn").addEventListener("click", () => { state.visibleCount -= 8; clampViewport(); drawTerminalChart(); });
+      $("zoomOutBtn").addEventListener("click", () => { state.visibleCount += 8; clampViewport(); drawTerminalChart(); });
       $("zoomResetBtn").addEventListener("click", () => {
         state.visibleCount = 48;
         state.panOffset = 0;
@@ -1986,7 +2116,7 @@
           : "Приоритет: ждать подтверждения направления или выхода из текущего диапазона.";
 
       $("briefText").textContent =
-        `${pairFormatted} [${state.tf.toUpperCase()}] — ${fmtNum(state.price)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% 24ч)\n` +
+        `${pairFormatted} [${state.exchange} • ${state.tf.toUpperCase()}] — ${fmtNum(state.price)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% 24ч)\n` +
         `Фаза: ${state.regimeLabel} | RSI(14): ${state.rsi.toFixed(1)} | Объём: ${state.volRatio.toFixed(2)}x\n` +
         `Стакан Bid/Ask: ${state.bidPct}%/${state.askPct}% | Старший ТФ (${state.htfName}): ${state.htfTrend}\n` +
         `Поддержка: ${fmtNum(state.support)} (${distSup.toFixed(2)}%) | Сопротивление: ${fmtNum(state.resistance)} (+${Math.abs(distRes).toFixed(2)}%)` +
@@ -2001,10 +2131,21 @@
       const htf = getHigherTf(state.tf);
       state.htfName = htf.label;
       try {
-        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${htf.api}&limit=40`);
-        if (!res.ok) return;
-        const klines = await res.json();
-        const closes = klines.map(k => parseFloat(k[4]));
+        let closes = [];
+        if (state.exchange === "BINANCE") {
+          const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${htf.api}&limit=40`);
+          if (!res.ok) return;
+          const klines = await res.json();
+          closes = klines.map(k => parseFloat(k[4]));
+        } else {
+          const bInt = toExchangeInterval(htf.api, "BYBIT");
+          const res = await fetch(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${state.symbol}&interval=${bInt}&limit=40`);
+          if (!res.ok) return;
+          const j = await res.json();
+          const list = (j && j.result && j.result.list) || [];
+          closes = list.slice().reverse().map(k => parseFloat(k[4]));
+        }
+        if (!closes.length) return;
         const e9 = calcEMAArray(closes, 9);
         const e21 = calcEMAArray(closes, 21);
         const htfBull = e9[e9.length - 1] > e21[e21.length - 1];
@@ -2018,68 +2159,94 @@
       }
     }
 
-    function stopLive() {
+    function stopLiveStream() {
+      if (state.wsPingTimer) {
+        clearInterval(state.wsPingTimer);
+        state.wsPingTimer = null;
+      }
       if (state.ws) {
-        state.ws.close();
+        try { state.ws.close(); } catch (_) {}
         state.ws = null;
       }
-      if (state.pollTimer) {
-        clearInterval(state.pollTimer);
-        state.pollTimer = null;
+      if (state.metaTimer) {
+        clearInterval(state.metaTimer);
+        state.metaTimer = null;
       }
     }
 
-    function startWs30s() {
-      stopLive();
-      $("streamModeTag").textContent = "WS 30S";
-      const bucketMs = 30000;
-      const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${state.symbol.toLowerCase()}@aggTrade`);
-      state.ws = ws;
+    function startFastExchangeStream() {
+      stopLiveStream();
+      const symLower = state.symbol.toLowerCase();
+      state.currentBucket = null;
 
-      ws.onmessage = (ev) => {
-        const d = JSON.parse(ev.data);
-        const p = parseFloat(d.p);
-        const q = parseFloat(d.q);
-        const ts = Number(d.T);
-        if (!p || isNaN(p)) return;
+      if (state.exchange === "BINANCE") {
+        $("streamModeTag").textContent = "BINANCE WS";
+        const kStream = `${symLower}@kline_${toExchangeInterval(state.tf, "BINANCE")}`;
+        const tStream = `${symLower}@aggTrade`;
+        const ws = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${kStream}/${tStream}`);
+        state.ws = ws;
 
-        state.prevPrice = state.price || p;
-        state.price = p;
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(ev.data);
+          const stream = msg.stream || "";
+          const d = msg.data;
+          if (!d) return;
 
-        const bId = Math.floor(ts / bucketMs);
-        if (!state.currentBucket || state.currentBucket.id !== bId) {
-          if (state.currentBucket) {
-            state.candles.push({
-              t: state.currentBucket.t,
-              o: state.currentBucket.o,
-              h: state.currentBucket.h,
-              l: state.currentBucket.l,
-              c: state.currentBucket.c,
-              v: state.currentBucket.v
-            });
-            if (state.candles.length > 100) state.candles.shift();
+          if (stream.endsWith("@aggTrade")) {
+            applyLiveTick(parseFloat(d.p), parseFloat(d.q), Number(d.T));
+          } else if (stream.includes("@kline_") && d.k) {
+            const k = d.k;
+            applyLiveCandle({
+              t: Number(k.t),
+              o: parseFloat(k.o),
+              h: parseFloat(k.h),
+              l: parseFloat(k.l),
+              c: parseFloat(k.c),
+              v: parseFloat(k.v)
+            }, Boolean(k.x));
           }
-          state.currentBucket = { id: bId, t: ts, o: p, h: p, l: p, c: p, v: q };
-        } else {
-          state.currentBucket.h = Math.max(state.currentBucket.h, p);
-          state.currentBucket.l = Math.min(state.currentBucket.l, p);
-          state.currentBucket.c = p;
-          state.currentBucket.v += q;
-        }
+        };
+      } else {
+        $("streamModeTag").textContent = "BYBIT WS";
+        const ws = new WebSocket("wss://stream.bybit.com/v5/public/spot");
+        state.ws = ws;
+        const bInt = toExchangeInterval(state.tf, "BYBIT");
 
-        const liveSeries = [...state.candles.slice(0, -1), {
-          t: state.currentBucket.t,
-          o: state.currentBucket.o,
-          h: state.currentBucket.h,
-          l: state.currentBucket.l,
-          c: state.currentBucket.c,
-          v: state.currentBucket.v
-        }];
-        state.candles = liveSeries;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({
+            op: "subscribe",
+            args: [`publicTrade.${state.symbol}`, `kline.${bInt}.${state.symbol}`]
+          }));
+          state.wsPingTimer = setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ op: "ping" }));
+            }
+          }, 15000);
+        };
 
-        recomputeIndicators();
-        renderAll();
-      };
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(ev.data);
+          const topic = msg.topic || "";
+          if (topic.startsWith("publicTrade.") && Array.isArray(msg.data) && msg.data.length) {
+            const lastTr = msg.data[msg.data.length - 1];
+            applyLiveTick(parseFloat(lastTr.p), parseFloat(lastTr.v), Number(lastTr.T));
+          } else if (topic.startsWith("kline.") && Array.isArray(msg.data) && msg.data.length) {
+            const k = msg.data[msg.data.length - 1];
+            applyLiveCandle({
+              t: Number(k.start),
+              o: parseFloat(k.open),
+              h: parseFloat(k.high),
+              l: parseFloat(k.low),
+              c: parseFloat(k.close),
+              v: parseFloat(k.volume)
+            }, Boolean(k.confirm));
+          }
+        };
+      }
+
+      state.metaTimer = setInterval(() => {
+        fetchOrderBookAndDerivatives().then(scheduleRender);
+      }, 6000);
     }
 
     async function loadTerminal() {
@@ -2091,35 +2258,64 @@
       });
 
       try {
-        const r24 = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${state.symbol}`);
-        if (r24.ok) {
-          const t24 = await r24.json();
-          state.change24h = parseFloat(t24.priceChangePercent) || 0;
-          state.high24h = parseFloat(t24.highPrice) || 0;
-          state.low24h = parseFloat(t24.lowPrice) || 0;
-          state.quoteVol24h = parseFloat(t24.quoteVolume) || 0;
-          if (!state.price) state.price = parseFloat(t24.lastPrice) || 0;
+        if (state.exchange === "BINANCE") {
+          const [r24, rk] = await Promise.all([
+            fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${state.symbol}`),
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${toExchangeInterval(state.tf, "BINANCE")}&limit=100`)
+          ]);
+          if (r24.ok) {
+            const t24 = await r24.json();
+            state.change24h = parseFloat(t24.priceChangePercent) || 0;
+            state.high24h = parseFloat(t24.highPrice) || 0;
+            state.low24h = parseFloat(t24.lowPrice) || 0;
+            state.quoteVol24h = parseFloat(t24.quoteVolume) || 0;
+          }
+          if (rk.ok) {
+            const klines = await rk.json();
+            if (Array.isArray(klines) && klines.length) {
+              state.candles = klines.map(k => ({
+                t: Number(k[0]),
+                o: parseFloat(k[1]),
+                h: parseFloat(k[2]),
+                l: parseFloat(k[3]),
+                c: parseFloat(k[4]),
+                v: parseFloat(k[5])
+              }));
+            }
+          }
+        } else {
+          const bInt = toExchangeInterval(state.tf, "BYBIT");
+          const [rTick, rk] = await Promise.all([
+            fetch(`https://api.bybit.com/v5/market/tickers?category=spot&symbol=${state.symbol}`),
+            fetch(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${state.symbol}&interval=${bInt}&limit=100`)
+          ]);
+          if (rTick.ok) {
+            const tj = await rTick.json();
+            const item = tj && tj.result && tj.result.list && tj.result.list[0];
+            if (item) {
+              state.change24h = (parseFloat(item.price24hPcnt) || 0) * 100;
+              state.high24h = parseFloat(item.highPrice24h) || 0;
+              state.low24h = parseFloat(item.lowPrice24h) || 0;
+              state.quoteVol24h = parseFloat(item.turnover24h) || 0;
+            }
+          }
+          if (rk.ok) {
+            const kj = await rk.json();
+            const list = (kj && kj.result && kj.result.list) || [];
+            if (list.length) {
+              state.candles = list.slice().reverse().map(k => ({
+                t: Number(k[0]),
+                o: parseFloat(k[1]),
+                h: parseFloat(k[2]),
+                l: parseFloat(k[3]),
+                c: parseFloat(k[4]),
+                v: parseFloat(k[5])
+              }));
+            }
+          }
         }
-      } catch (_) {}
 
-      const apiTf = state.tf === "30s" ? "1m" : state.tf;
-      stopLive();
-      $("streamModeTag").textContent = state.tf === "30s" ? "WS 30S" : "LIVE";
-
-      try {
-        const rk = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${apiTf}&limit=100`);
-        const klines = await rk.json();
-        if (!Array.isArray(klines) || !klines.length) return;
-
-        state.candles = klines.map(k => ({
-          t: Number(k[0]),
-          o: parseFloat(k[1]),
-          h: parseFloat(k[2]),
-          l: parseFloat(k[3]),
-          c: parseFloat(k[4]),
-          v: parseFloat(k[5])
-        }));
-
+        if (!state.candles.length) return;
         const last = state.candles[state.candles.length - 1];
         const prev = state.candles[state.candles.length - 2] || last;
         state.prevPrice = prev.c;
@@ -2128,17 +2324,17 @@
         recomputeIndicators();
         await Promise.all([fetchHtf(), fetchOrderBookAndDerivatives()]);
         renderAll();
-
-        if (state.tf === "30s") {
-          state.currentBucket = null;
-          startWs30s();
-        } else {
-          state.pollTimer = setInterval(loadTerminal, 15000);
-        }
+        startFastExchangeStream();
       } catch (_) {
-        $("briefText").textContent = "Ошибка загрузки данных с Binance. Проверьте тикер или сеть.";
+        $("briefText").textContent = "Ошибка загрузки данных с биржи. Проверьте тикер или сеть.";
       }
     }
+
+    $("exchangeSelect").addEventListener("change", (e) => {
+      state.exchange = e.target.value;
+      state.panOffset = 0;
+      loadTerminal();
+    });
 
     $("setAlertBtn").addEventListener("click", () => {
       const val = parseFloat($("alertPriceInput").value);
@@ -2206,7 +2402,7 @@
         loadNewsFeed(false);
       }
     });
-    $("triggerInput").addEventListener("input", renderAll);
+    $("triggerInput").addEventListener("input", scheduleRender);
 
     $("focusNewsBtn").addEventListener("click", () => {
       $("newsCard").scrollIntoView({ behavior: "smooth", block: "center" });
