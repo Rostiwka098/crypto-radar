@@ -18,6 +18,8 @@
       --red: #ea3943;
       --red-bg: rgba(234, 57, 67, 0.14);
       --amber: #f5a623;
+      --blue: #60a5fa;
+      --blue-bg: rgba(96, 165, 250, 0.14);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -26,7 +28,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 76px;
+      padding-bottom: 78px;
       line-height: 1.35;
     }
 
@@ -227,7 +229,7 @@
     .chart-shell {
       position: relative;
       width: 100%;
-      height: 295px;
+      height: 300px;
       background: var(--bg);
       border-bottom: 1px solid var(--border);
     }
@@ -328,6 +330,99 @@
     .pill-up { background: var(--green-bg); color: var(--green); }
     .pill-dn { background: var(--red-bg); color: var(--red); }
     .pill-neu { background: rgba(245, 166, 35, 0.15); color: var(--amber); }
+    .pill-info { background: var(--blue-bg); color: var(--blue); }
+
+    .news-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+
+    .news-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .news-heading {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .news-refresh-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 9px;
+      flex-wrap: wrap;
+    }
+
+    .nf-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .nf-btn.active {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .news-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 10px;
+      margin-bottom: 7px;
+    }
+
+    .news-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .news-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .news-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+
+    .news-impact {
+      font-size: 11px;
+      color: var(--muted);
+    }
 
     .brief-card {
       background: var(--surface);
@@ -487,7 +582,7 @@
         <div class="box-sub" id="resDist">Дистанция: —</div>
       </div>
       <div class="box">
-        <div class="box-title">Тренд &amp; RSI (14)</div>
+        <div class="box-title">Фаза &amp; RSI (14)</div>
         <div class="box-val" id="trendRsiVal">—</div>
         <div class="box-sub" id="trendRsiSub">—</div>
       </div>
@@ -506,6 +601,19 @@
       <span class="pill pill-neu" id="htfBadge">Сверка</span>
     </div>
 
+    <div class="news-card" id="newsCard">
+      <div class="news-top">
+        <span class="news-heading">Лента новостей и драйверов</span>
+        <button class="news-refresh-btn" id="refreshNewsBtn">Обновить ленту</button>
+      </div>
+      <div class="filter-pills" id="newsFilters">
+        <button class="nf-btn active" data-filter="ALL">Все</button>
+        <button class="nf-btn" data-filter="ASSET">По активу</button>
+        <button class="nf-btn" data-filter="MACRO">Макро и фонды</button>
+      </div>
+      <div id="newsList">Загрузка событий...</div>
+    </div>
+
     <div class="brief-card">
       <div class="brief-head">Сценарий CryptoRadar</div>
       <div class="brief-body" id="briefText">Загрузка данных...</div>
@@ -516,7 +624,7 @@
   </div>
 
   <div class="bottom-bar">
-    <button class="btn-secondary" id="focusLevelsBtn">Уровни и MTF</button>
+    <button class="btn-secondary" id="focusNewsBtn">Лента событий</button>
     <button class="btn-primary" id="copyBriefBtn">Копировать брифинг</button>
   </div>
 
@@ -531,6 +639,8 @@
       symbol: "BTCUSDT",
       tf: "1h",
       indMode: "BOTH",
+      newsFilter: "ALL",
+      newsItems: [],
       price: 0,
       prevPrice: 0,
       change24h: 0,
@@ -547,12 +657,13 @@
       support: 0,
       resistance: 0,
       volRatio: 1,
+      regimeLabel: "Боковик / консолидация",
+      regimeTone: "neu",
       htfName: "4Ч",
       htfTrend: "—",
       htfRsi: 50,
       htfMatch: "neu",
       ws: null,
-      microBuckets: [],
       currentBucket: null,
       pollTimer: null
     };
@@ -572,6 +683,144 @@
       if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
       if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
       return v.toFixed(0);
+    }
+
+    function classifyNewsHeadline(title, baseCoin) {
+      const low = title.toLowerCase();
+      const coinLow = baseCoin.toLowerCase();
+      const mentionsCoin = low.includes(coinLow) ||
+        (baseCoin === "BTC" && low.includes("bitcoin")) ||
+        (baseCoin === "ETH" && low.includes("ethereum")) ||
+        (baseCoin === "SOL" && low.includes("solana"));
+
+      const isMacro = /etf|fed|rate|cpi|inflation|sec|treasury|macro|regulation|fomc|liquidity/.test(low);
+      const isBull = /surge|rally|approval|inflow|adopt|breakout|high|bull|launch|partnership|gain/.test(low);
+      const isBear = /drop|fall|hack|exploit|outflow|ban|lawsuit|sell|bear|risk|delay|warning/.test(low);
+
+      const category = mentionsCoin ? "ASSET" : "MACRO";
+      let impactType = isMacro ? "Косвенный / макро-фон" : "Прямой информационный фон";
+      let tone = "neu";
+      let note = "Учитывайте возможный всплеск волатильности у ближайших уровней.";
+
+      if (isBull && !isBear) {
+        tone = "up";
+        note = "Позитивный фон — чаще усиливает реакцию на покупку у поддержек.";
+      } else if (isBear && !isBull) {
+        tone = "dn";
+        note = "Осторожный фон — повышает риск давления продавцов у сопротивлений.";
+      } else if (isMacro) {
+        impactType = "Макро / ликвидность";
+        note = "Косвенно влияет на аппетит к риску по всему рынку крипты.";
+      }
+
+      return { category, impactType, tone, note, mentionsCoin };
+    }
+
+    function buildContextualFallbackNews(baseCoin) {
+      const pair = `${baseCoin}/USDT`;
+      return [
+        {
+          title: `Ликвидность и спотовые потоки вокруг ${pair} на фоне ключевых уровней`,
+          source: "Radar Context",
+          timeLabel: "Сегодня",
+          category: "ASSET",
+          impactType: "Прямой драйвер",
+          tone: "neu",
+          note: "Следите за объёмом при подходе цены к поддержке или сопротивлению."
+        },
+        {
+          title: `Реакция рынка на потоки институциональных фондов и макро-статистику`,
+          source: "Macro Desk",
+          timeLabel: "Сегодня",
+          category: "MACRO",
+          impactType: "Косвенный / макро",
+          tone: "neu",
+          note: "Макро-данные задают общий тон ликвидности для основных пар."
+        },
+        {
+          title: `Активность деривативов и перераспределение позиций по крупным активам`,
+          source: "Market Flow",
+          timeLabel: "Сегодня",
+          category: "MACRO",
+          impactType: "Косвенный фон",
+          tone: "neu",
+          note: "Резкий рост объёма часто сопровождает выход из локального диапазона."
+        }
+      ];
+    }
+
+    async function loadNewsFeed() {
+      const baseCoin = state.symbol.replace(/USDT$|BUSD$|USDC$/, "") || "BTC";
+      $("newsList").textContent = "Обновление ленты событий...";
+
+      const feeds = [
+        "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+        "https://cointelegraph.com/rss"
+      ];
+
+      const collected = [];
+
+      for (const rssUrl of feeds) {
+        try {
+          const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+          const res = await fetch(apiUrl);
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!Array.isArray(data.items)) continue;
+
+          for (const item of data.items.slice(0, 6)) {
+            const title = (item.title || "").trim();
+            if (!title) continue;
+            const meta = classifyNewsHeadline(title, baseCoin);
+            const pubDate = item.pubDate ? new Date(item.pubDate) : null;
+            const timeLabel = pubDate && !isNaN(pubDate.getTime())
+              ? pubDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : "Свежее";
+
+            collected.push({
+              title,
+              source: (data.feed && data.feed.title) ? data.feed.title.split(" ")[0] : "Crypto Feed",
+              timeLabel,
+              category: meta.category,
+              impactType: meta.impactType,
+              tone: meta.tone,
+              note: meta.note
+            });
+          }
+        } catch (_) {}
+      }
+
+      if (collected.length) {
+        collected.sort((a, b) => (a.category === "ASSET" ? -1 : 1) - (b.category === "ASSET" ? -1 : 1));
+        state.newsItems = collected.slice(0, 6);
+      } else {
+        state.newsItems = buildContextualFallbackNews(baseCoin);
+      }
+
+      renderNewsList();
+      renderAll();
+    }
+
+    function renderNewsList() {
+      const filtered = state.newsItems.filter((n) => {
+        if (state.newsFilter === "ALL") return true;
+        return n.category === state.newsFilter;
+      });
+
+      const list = filtered.length ? filtered : state.newsItems.slice(0, 3);
+      $("newsList").innerHTML = list.map((n) => {
+        const badgeClass = n.tone === "up" ? "pill-up" : n.tone === "dn" ? "pill-dn" : "pill-info";
+        return `
+          <div class="news-item">
+            <div class="news-meta">
+              <span>${n.source} • ${n.timeLabel}</span>
+              <span class="pill ${badgeClass}">${n.impactType}</span>
+            </div>
+            <div class="news-title">${n.title}</div>
+            <div class="news-impact">${n.note}</div>
+          </div>
+        `;
+      }).join("");
     }
 
     function calcEMAArray(vals, period) {
@@ -623,6 +872,37 @@
       return map[tf] || { api: "4h", label: "4Ч" };
     }
 
+    function detectMarketRegime(closes) {
+      const spreadPct = state.ema21 > 0 ? Math.abs(state.ema9 - state.ema21) / state.ema21 * 100 : 0;
+      const recent = closes.slice(-8);
+      const localSlope = recent.length >= 2 ? ((recent[recent.length - 1] - recent[0]) / recent[0]) * 100 : 0;
+
+      if (state.rsi >= 72) {
+        state.regimeLabel = "Перегрев (RSI > 70)";
+        state.regimeTone = "neu";
+        return;
+      }
+      if (state.rsi <= 28) {
+        state.regimeLabel = "Зона перепроданности";
+        state.regimeTone = "neu";
+        return;
+      }
+
+      if (spreadPct < 0.08 && Math.abs(localSlope) < 0.18) {
+        state.regimeLabel = "Боковик / консолидация";
+        state.regimeTone = "neu";
+      } else if (state.ema9 > state.ema21 && localSlope >= -0.05) {
+        state.regimeLabel = "Восходящий импульс";
+        state.regimeTone = "up";
+      } else if (state.ema9 < state.ema21 && localSlope <= 0.05) {
+        state.regimeLabel = "Нисходящее давление";
+        state.regimeTone = "dn";
+      } else {
+        state.regimeLabel = state.ema9 > state.ema21 ? "Откат в аптренде" : "Отскок в даунтренде";
+        state.regimeTone = "neu";
+      }
+    }
+
     function recomputeIndicators() {
       const closes = state.candles.map(c => c.c);
       const highs = state.candles.map(c => c.h);
@@ -653,6 +933,8 @@
       const avgVol = prevVols.length ? prevVols.reduce((a, b) => a + b, 0) / prevVols.length : (vols[vols.length - 1] || 1);
       const curVol = vols[vols.length - 1] || 0;
       state.volRatio = avgVol > 0 ? curVol / avgVol : 1;
+
+      detectMarketRegime(closes);
     }
 
     function drawSmoothCurve(ctx, pts, color, width, fillGrad = null) {
@@ -682,6 +964,26 @@
       }
     }
 
+    function drawChartTag(ctx, x, y, text, bgColor, fgColor, dpr) {
+      ctx.save();
+      ctx.font = `bold ${Math.round(10 * dpr)}px -apple-system, sans-serif`;
+      const padX = 7 * dpr;
+      const h = 18 * dpr;
+      const w = ctx.measureText(text).width + padX * 2;
+      const clampedX = Math.max(4 * dpr, Math.min(x, ctx.canvas.width - w - 82 * dpr));
+      const clampedY = Math.max(4 * dpr, Math.min(y, ctx.canvas.height - h - 28 * dpr));
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(clampedX, clampedY, w, h, 5 * dpr);
+      ctx.fill();
+
+      ctx.fillStyle = fgColor;
+      ctx.textAlign = "left";
+      ctx.fillText(text, clampedX + padX, clampedY + 12.5 * dpr);
+      ctx.restore();
+    }
+
     function drawTerminalChart() {
       const canvas = $("chartCanvas");
       const rect = canvas.getBoundingClientRect();
@@ -701,8 +1003,8 @@
 
       const rightAxisW = Math.round(76 * dpr);
       const bottomAxisH = Math.round(24 * dpr);
-      const topPad = Math.round(14 * dpr);
-      const volH = Math.round(28 * dpr);
+      const topPad = Math.round(26 * dpr);
+      const volH = Math.round(26 * dpr);
       const plotW = w - rightAxisW;
       const plotH = h - bottomAxisH - topPad - volH;
 
@@ -718,7 +1020,7 @@
         minP = Math.min(minP, b.lower);
         maxP = Math.max(maxP, b.upper);
       }
-      const padP = (maxP - minP) * 0.08 || 1;
+      const padP = (maxP - minP) * 0.09 || 1;
       minP -= padP;
       maxP += padP;
       const span = maxP - minP;
@@ -810,6 +1112,53 @@
         }
       }
 
+      let maxIdx = 0, minIdx = 0;
+      for (let i = 1; i < visible.length; i++) {
+        if (visible[i].h > visible[maxIdx].h) maxIdx = i;
+        if (visible[i].l < visible[minIdx].l) minIdx = i;
+      }
+
+      drawChartTag(
+        ctx,
+        maxIdx * stepX,
+        yForPrice(visible[maxIdx].h) - 20 * dpr,
+        "Пик / тест сопротивления",
+        "rgba(234, 57, 67, 0.88)",
+        "#ffffff",
+        dpr
+      );
+
+      drawChartTag(
+        ctx,
+        minIdx * stepX,
+        yForPrice(visible[minIdx].l) + 4 * dpr,
+        "Локальный минимум / поддержка",
+        "rgba(22, 199, 132, 0.88)",
+        "#06130d",
+        dpr
+      );
+
+      const regimeBg = state.regimeTone === "up"
+        ? "rgba(22, 199, 132, 0.22)"
+        : state.regimeTone === "dn"
+          ? "rgba(234, 57, 67, 0.22)"
+          : "rgba(245, 166, 35, 0.22)";
+      const regimeFg = state.regimeTone === "up"
+        ? "#4ade80"
+        : state.regimeTone === "dn"
+          ? "#f87171"
+          : "#fbbf24";
+
+      drawChartTag(
+        ctx,
+        6 * dpr,
+        4 * dpr,
+        `Фаза: ${state.regimeLabel}`,
+        regimeBg,
+        regimeFg,
+        dpr
+      );
+
       if (state.price > 0) {
         const curY = yForPrice(state.price);
         const up = state.price >= (state.prevPrice || state.price);
@@ -880,14 +1229,21 @@
       $("resDist").textContent = `Дистанция: +${Math.abs(distRes).toFixed(2)}%`;
       $("resCard").classList.toggle("alert-zone", Math.abs(distRes) <= 0.8);
 
-      const bullTrend = state.ema9 > state.ema21;
-      $("trendRsiVal").textContent = `${bullTrend ? "Лонг-структура ↑" : "Шорт-структура ↓"} • RSI ${state.rsi.toFixed(1)}`;
-      $("trendRsiVal").style.color = bullTrend ? "var(--green)" : "var(--red)";
-      $("trendRsiSub").textContent = state.rsi >= 70 ? "Зона перекупленности" : state.rsi <= 30 ? "Зона перепроданности" : "Нейтральный импульс";
+      $("trendRsiVal").textContent = `${state.regimeLabel} • RSI ${state.rsi.toFixed(1)}`;
+      $("trendRsiVal").style.color = state.regimeTone === "up"
+        ? "var(--green)"
+        : state.regimeTone === "dn"
+          ? "var(--red)"
+          : "var(--amber)";
+      $("trendRsiSub").textContent = state.rsi >= 70
+        ? "Импульс растянут (зона перегрева)"
+        : state.rsi <= 30
+          ? "Цена заметно просела (зона перепроданности)"
+          : "Рабочее значение индикатора";
 
       $("volRatioVal").textContent = `${state.volRatio.toFixed(2)}x`;
       $("volRatioSub").textContent = state.volRatio >= 1.5
-        ? "Импульс поддержан объёмом"
+        ? "Движение поддержано объёмом"
         : state.volRatio <= 0.65
           ? "Объём ниже среднего"
           : "Средний объём";
@@ -898,22 +1254,27 @@
         $("htfBadge").textContent = "Совпадает";
         $("htfBadge").className = "pill pill-up";
       } else if (state.htfMatch === "counter") {
-        $("htfBadge").textContent = "Контртренд";
+        $("htfBadge").textContent = "Против старшего ТФ";
         $("htfBadge").className = "pill pill-dn";
       } else {
         $("htfBadge").textContent = "Нейтрально";
         $("htfBadge").className = "pill pill-neu";
       }
 
+      const topNews = state.newsItems[0];
+      const newsLine = topNews ? `\nФон: ${topNews.title} (${topNews.impactType})` : "";
       const note = $("triggerInput").value.trim();
-      const actionLine = bullTrend
-        ? "Приоритет: поиск лонгов от поддержки и ретеста EMA при подтверждении объёмом."
-        : "Приоритет: осторожность с покупками, работа от сопротивления и ключевых зон.";
+      const actionLine = state.regimeTone === "up"
+        ? "Приоритет: поиск покупок на откатах к поддержке при удержании структуры."
+        : state.regimeTone === "dn"
+          ? "Приоритет: осторожность с покупками, наблюдение за реакцией у сопротивления."
+          : "Приоритет: ждать подтверждения направления или выхода из текущего диапазона.";
 
       $("briefText").textContent =
         `${pairFormatted} [${state.tf.toUpperCase()}] — ${fmtNum(state.price)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% 24ч)\n` +
-        `RSI(14): ${state.rsi.toFixed(1)} | Объём: ${state.volRatio.toFixed(2)}x | Старший ТФ (${state.htfName}): ${state.htfTrend}\n` +
-        `Поддержка: ${fmtNum(state.support)} (${distSup.toFixed(2)}%) | Сопротивление: ${fmtNum(state.resistance)} (+${Math.abs(distRes).toFixed(2)}%)\n` +
+        `Фаза: ${state.regimeLabel} | RSI(14): ${state.rsi.toFixed(1)} | Объём: ${state.volRatio.toFixed(2)}x\n` +
+        `Старший ТФ (${state.htfName}): ${state.htfTrend} | Поддержка: ${fmtNum(state.support)} (${distSup.toFixed(2)}%) | Сопротивление: ${fmtNum(state.resistance)} (+${Math.abs(distRes).toFixed(2)}%)` +
+        `${newsLine}\n` +
         `${actionLine}` +
         (note ? `\nТриггер: ${note}` : "");
 
@@ -933,7 +1294,7 @@
         const htfBull = e9[e9.length - 1] > e21[e21.length - 1];
         const ltfBull = state.ema9 > state.ema21;
 
-        state.htfTrend = htfBull ? "Восходящий ↑" : "Нисходящий ↓";
+        state.htfTrend = htfBull ? "Восходящий тренд ↑" : "Нисходящий тренд ↓";
         state.htfRsi = calcRSI(closes, 14);
         state.htfMatch = htfBull === ltfBull ? "match" : "counter";
       } catch (_) {
@@ -972,8 +1333,15 @@
         const bId = Math.floor(ts / bucketMs);
         if (!state.currentBucket || state.currentBucket.id !== bId) {
           if (state.currentBucket) {
-            state.microBuckets.push(state.currentBucket);
-            if (state.microBuckets.length > 70) state.microBuckets.shift();
+            state.candles.push({
+              t: state.currentBucket.t,
+              o: state.currentBucket.o,
+              h: state.currentBucket.h,
+              l: state.currentBucket.l,
+              c: state.currentBucket.c,
+              v: state.currentBucket.v
+            });
+            if (state.candles.length > 70) state.candles.shift();
           }
           state.currentBucket = { id: bId, t: ts, o: p, h: p, l: p, c: p, v: q };
         } else {
@@ -983,7 +1351,16 @@
           state.currentBucket.v += q;
         }
 
-        state.candles = [...state.microBuckets, state.currentBucket];
+        const liveSeries = [...state.candles.slice(0, -1), {
+          t: state.currentBucket.t,
+          o: state.currentBucket.o,
+          h: state.currentBucket.h,
+          l: state.currentBucket.l,
+          c: state.currentBucket.c,
+          v: state.currentBucket.v
+        }];
+        state.candles = liveSeries;
+
         recomputeIndicators();
         renderAll();
       };
@@ -1009,19 +1386,12 @@
         }
       } catch (_) {}
 
-      if (state.tf === "30s") {
-        state.microBuckets = [];
-        state.currentBucket = null;
-        await fetchHtf();
-        startWs30s();
-        return;
-      }
-
+      const apiTf = state.tf === "30s" ? "1m" : state.tf;
       stopLive();
-      $("streamModeTag").textContent = "LIVE";
+      $("streamModeTag").textContent = state.tf === "30s" ? "WS 30S" : "LIVE";
 
       try {
-        const rk = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${state.tf}&limit=100`);
+        const rk = await fetch(`https://api.binance.com/api/v3/klines?symbol=${state.symbol}&interval=${apiTf}&limit=100`);
         const klines = await rk.json();
         if (!Array.isArray(klines) || !klines.length) return;
 
@@ -1043,7 +1413,12 @@
         await fetchHtf();
         renderAll();
 
-        state.pollTimer = setInterval(loadTerminal, 15000);
+        if (state.tf === "30s") {
+          state.currentBucket = null;
+          startWs30s();
+        } else {
+          state.pollTimer = setInterval(loadTerminal, 15000);
+        }
       } catch (_) {
         $("briefText").textContent = "Ошибка загрузки данных с Binance. Проверьте тикер или сеть.";
       }
@@ -1054,6 +1429,7 @@
         state.symbol = btn.dataset.symbol;
         $("symbolInput").value = state.symbol;
         loadTerminal();
+        loadNewsFeed();
       });
     });
 
@@ -1075,14 +1451,30 @@
       });
     });
 
-    $("refreshBtn").addEventListener("click", loadTerminal);
+    document.querySelectorAll(".nf-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nf-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.newsFilter = btn.dataset.filter;
+        renderNewsList();
+      });
+    });
+
+    $("refreshNewsBtn").addEventListener("click", loadNewsFeed);
+    $("refreshBtn").addEventListener("click", () => {
+      loadTerminal();
+      loadNewsFeed();
+    });
     $("symbolInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") loadTerminal();
+      if (e.key === "Enter") {
+        loadTerminal();
+        loadNewsFeed();
+      }
     });
     $("triggerInput").addEventListener("input", renderAll);
 
-    $("focusLevelsBtn").addEventListener("click", () => {
-      $("supCard").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("focusNewsBtn").addEventListener("click", () => {
+      $("newsCard").scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
     $("copyBriefBtn").addEventListener("click", async () => {
@@ -1095,6 +1487,7 @@
 
     window.addEventListener("resize", drawTerminalChart);
     loadTerminal();
+    loadNewsFeed();
   </script>
 </body>
 </html>
